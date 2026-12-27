@@ -16,6 +16,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -97,7 +98,6 @@ fun AppScreen() {
             TextButton(onClick = { showSettings = true }) { Text("⚙ Настройки") }
         }
         Spacer(Modifier.height(8.dp))
-
         DayCard(
             title = if (isStudyToday) "Сегодня (${dayName(today)})" else "Сегодня (${dayName(today)}) — выходной",
             lessons = if (isStudyToday) Storage.getDay(ctx, today) else emptyList(),
@@ -126,11 +126,11 @@ fun AppScreen() {
             dismissButton = {
                 Row {
                     TextButton(onClick = { Storage.deleteDay(ctx, day); dialogDay = null; refresh() }) {
-                        Text("Удалить", color = MaterialTheme.colorScheme.error)
+                        Text("Удалить", color = Color.Red)
                     }
-                    TextButton(onClick = {
-                        editLessons = Storage.getDay(ctx, day); editForDay = day; dialogDay = null
-                    }) { Text("Вручную") }
+                    TextButton(onClick = { editLessons = Storage.getDay(ctx, day); editForDay = day; dialogDay = null }) {
+                        Text("Вручную")
+                    }
                 }
             }
         )
@@ -187,7 +187,7 @@ fun DayCard(title: String, lessons: List<Lesson>, enabled: Boolean, onUpload: ()
         Column(Modifier.padding(16.dp)) {
             Text(title, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(8.dp))
-            if (!enabled) Text("Выходной", color = MaterialTheme.colorScheme.outline)
+            if (!enabled) Text("Выходной", color = Color.Gray)
             else if (lessons.isEmpty()) {
                 Text("Расписание не загружено")
                 Spacer(Modifier.height(8.dp))
