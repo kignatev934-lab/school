@@ -286,9 +286,11 @@ fun SettingsDialog(current: AppSettings, onDismiss: () -> Unit, onSave: (AppSett
                 }
             }
         },
-        confirmButton = { TextButton(onClick = {
-            onSave(AppSettings(className.ifBlank { "7а" }, shift, days, maxStart, maxEnd, lessonMin, special))
-        }) { Text("Сохранить") } },
+        confirmButton = {
+            TextButton(onClick = {
+                onSave(AppSettings(className.ifBlank { "7а" }, shift, days, maxStart, maxEnd, lessonMin, special))
+            }) { Text("Сохранить") }
+        },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } }
     )
 }
