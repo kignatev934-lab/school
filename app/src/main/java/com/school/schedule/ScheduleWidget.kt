@@ -18,6 +18,7 @@ import androidx.glance.background
 import androidx.glance.layout.Column
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.padding
+import androidx.compose.ui.unit.dp
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
@@ -97,7 +98,7 @@ class ScheduleWidget : GlanceAppWidget() {
                 modifier = GlanceModifier
                     .fillMaxSize()
                     .background(ColorProvider(Color(0xFF1E293B)))
-                    .padding(12.dp())
+                    .padding(12.dp)
                     .clickable(actionStartActivity<MainActivity>())
             ) {
                 Text("${settings.className} • ${dayName(today)}",
@@ -115,7 +116,6 @@ class ScheduleWidget : GlanceAppWidget() {
     }
 }
 
-private fun Int.dp() = androidx.glance.Dimension.Horizontal(this)
 
 class ScheduleWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = ScheduleWidget()

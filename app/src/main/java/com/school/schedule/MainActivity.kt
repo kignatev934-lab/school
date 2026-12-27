@@ -206,11 +206,11 @@ fun LessonEditorDialog(initial: List<Lesson>, onDismiss: () -> Unit, onSave: (Li
                 items(lessons.size) { idx ->
                     val l = lessons[idx]
                     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        TextField(l.startTime, { v -> lessons = lessons.toMutableList().also { it[idx] = l.copy(startTime = v) } }, label = { Text("Нач") }, modifier = Modifier.width(72.dp))
+                        TextField(value = l.startTime, onValueChange = { v -> lessons = lessons.toMutableList().also { it[idx] = l.copy(startTime = v) } }, label = { Text("Нач") }, modifier = Modifier.width(72.dp))
                         Spacer(Modifier.width(4.dp))
-                        TextField(l.endTime, { v -> lessons = lessons.toMutableList().also { it[idx] = l.copy(endTime = v) } }, label = { Text("Кон") }, modifier = Modifier.width(72.dp))
+                        TextField(value = l.endTime, onValueChange = { v -> lessons = lessons.toMutableList().also { it[idx] = l.copy(endTime = v) } }, label = { Text("Кон") }, modifier = Modifier.width(72.dp))
                         Spacer(Modifier.width(4.dp))
-                        TextField(l.subject, { v -> lessons = lessons.toMutableList().also { it[idx] = l.copy(subject = v) } }, label = { Text("Предмет") }, modifier = Modifier.weight(1f))
+                        TextField(value = l.subject, onValueChange = { v -> lessons = lessons.toMutableList().also { it[idx] = l.copy(subject = v) } }, label = { Text("Предмет") }, modifier = Modifier.weight(1f))
                     }
                 }
                 item { TextButton(onClick = { lessons = lessons + Lesson(lessons.size + 1, "12:00", "12:40", "Урок") }) { Text("+ Добавить") } }
@@ -268,7 +268,7 @@ fun SettingsDialog(current: AppSettings, onDismiss: () -> Unit, onSave: (AppSett
                         if (d in days) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(dayName(d), modifier = Modifier.width(30.dp))
-                                TextField((special[d] ?: lessonMin).toString(), { v ->
+                                TextField(value = (special[d] ?: lessonMin).toString(), onValueChange = { v ->
                                     val n = v.toIntOrNull()
                                     special = if (n == null) special - d else special + (d to n)
                                 }, modifier = Modifier.width(90.dp))
