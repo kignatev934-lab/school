@@ -6,6 +6,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.action.actionStartActivity
@@ -18,8 +19,6 @@ import androidx.glance.background
 import androidx.glance.layout.Column
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.padding
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.dp
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
@@ -104,19 +103,14 @@ class ScheduleWidget : GlanceAppWidget() {
             ) {
                 Text("${settings.className} • ${dayName(today)}",
                     style = TextStyle(color = ColorProvider(Color(0xFF94A3B8)), fontWeight = FontWeight.Medium))
-                Text(status,
-                    style = TextStyle(color = ColorProvider(Color.White), fontWeight = FontWeight.Bold))
-                Text(detail,
-                    style = TextStyle(color = ColorProvider(Color(0xFFE2E8F0))))
-                if (nextText.isNotEmpty())
-                    Text(nextText, style = TextStyle(color = ColorProvider(Color(0xFF38BDF8))))
-                if (preview.isNotEmpty())
-                    Text(preview, style = TextStyle(color = ColorProvider(Color(0xFF94A3B8))))
+                Text(status, style = TextStyle(color = ColorProvider(Color.White), fontWeight = FontWeight.Bold))
+                Text(detail, style = TextStyle(color = ColorProvider(Color(0xFFE2E8F0))))
+                if (nextText.isNotEmpty()) Text(nextText, style = TextStyle(color = ColorProvider(Color(0xFF38BDF8))))
+                if (preview.isNotEmpty()) Text(preview, style = TextStyle(color = ColorProvider(Color(0xFF94A3B8))))
             }
         }
     }
 }
-
 
 class ScheduleWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = ScheduleWidget()

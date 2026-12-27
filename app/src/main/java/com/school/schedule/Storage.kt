@@ -4,12 +4,7 @@ import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 
-data class Lesson(
-    val number: Int,
-    val startTime: String,
-    val endTime: String,
-    val subject: String
-)
+data class Lesson(val number: Int, val startTime: String, val endTime: String, val subject: String)
 
 data class AppSettings(
     val className: String = "7а",
@@ -30,27 +25,17 @@ object Storage {
         val list = mutableListOf<Lesson>()
         for (i in 0 until arr.length()) {
             val o = arr.getJSONObject(i)
-            list.add(Lesson(
-                o.optInt("number", i + 1),
-                o.optString("startTime"),
-                o.optString("endTime"),
-                o.optString("subject")
-            ))
+            list.add(Lesson(o.optInt("number", i + 1), o.optString("startTime"), o.optString("endTime"), o.optString("subject")))
         }
         return list.sortedBy { it.startTime }
     }
 
     fun saveDay(context: Context, day: Int, lessons: List<Lesson>) {
-        val sp = context.getSharedPreferences(PREF, Context.MODE_PRIVATE)
         val arr = JSONArray()
         lessons.forEachIndexed { idx, l ->
-            arr.put(JSONObject()
-                .put("number", idx + 1)
-                .put("startTime", l.startTime)
-                .put("endTime", l.endTime)
-                .put("subject", l.subject))
+            arr.put(JSONObject().put("number", idx + 1).put("startTime", l.startTime).put("endTime", l.endTime).put("subject", l.subject))
         }
-        sp.edit().putString("day_$day", arr.toString()).apply()
+        context.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit().putString("day_$day", arr.toString()).apply()
     }
 
     fun deleteDay(context: Context, day: Int) {
@@ -59,8 +44,7 @@ object Storage {
 
     fun getSettings(context: Context): AppSettings {
         val sp = context.getSharedPreferences(PREF, Context.MODE_PRIVATE)
-        val days = (sp.getString("study_days", "1,2,3,4,5") ?: "1,2,3,4,5")
-            .split(",").mapNotNull { it.toIntOrNull() }.toSet()
+        val days = (sp.getString("study_days", "1,2,3,4,5") ?: "1,2,3,4,5").split(",").mapNotNull { it.toIntOrNull() }.toSet()
         val special = mutableMapOf<Int, Int>()
         try {
             val obj = JSONObject(sp.getString("special_days", "{}") ?: "{}")
@@ -101,8 +85,7 @@ object Storage {
         return null
     }
 
-    fun lessonMinutesForDay(s: AppSettings, day: Int): Int =
-        s.specialDays[day] ?: s.defaultLessonMinutes
+    fun lessonMinutesForDay(s: AppSettings, day: Int): Int = s.specialDays[day] ?: s.defaultLessonMinutes
 }
 
 fun dayName(d: Int) = when (d) {

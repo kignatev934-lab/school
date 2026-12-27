@@ -35,15 +35,12 @@ object OcrParser {
                 val end = "${match.groupValues[3].padStart(2,'0')}:${match.groupValues[4]}"
                 val st = parseTime(start)
                 val en = parseTime(end)
-                if (st == null || en == null || (maxStart != null && st < maxStart) || (maxEnd != null && en > maxEnd)) {
-                    i++; continue
-                }
+                if (st == null || en == null || (maxStart != null && st < maxStart) || (maxEnd != null && en > maxEnd)) { i++; continue }
                 var subj = ""
                 var j = i + 1
                 while (j < lines.size && !timeRegex.containsMatchIn(lines[j]) && lines[j].length < 40) {
                     val c = lines[j]
-                    if (c.uppercase() !in listOf("ПИТАНИЕ", s.className.uppercase(), "КЛАСС") &&
-                        !c.matches(Regex("""\d+"""))) {
+                    if (c.uppercase() !in listOf("ПИТАНИЕ", s.className.uppercase(), "КЛАСС") && !c.matches(Regex("""\d+"""))) {
                         subj = if (subj.isEmpty()) c else "$subj $c"
                     }
                     j++
@@ -61,9 +58,6 @@ object OcrParser {
         return result
     }
 
-    private fun parseTime(t: String): LocalTime? = try {
-        LocalTime.parse(t.padStart(5, '0'))
-    } catch (_: Exception) { null }
-
+    private fun parseTime(t: String): LocalTime? = try { LocalTime.parse(t.padStart(5, '0')) } catch (_: Exception) { null }
     private fun fmt(m: Int): String = "%02d:%02d".format((m / 60) % 24, m % 60)
 }
