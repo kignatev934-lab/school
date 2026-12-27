@@ -11,7 +11,6 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -75,6 +74,7 @@ fun AppScreen() {
         }
         uploadDay = null
     }
+
     val pickGallery = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null && uploadDay.value != null) {
             val day = uploadDay.value!!
@@ -95,7 +95,7 @@ fun AppScreen() {
     Column(Modifier.fillMaxSize().padding(12.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text("${settings.className} • ${settings.shift} смена", style = MaterialTheme.typography.titleMedium)
-            TextButton(onClick = { showSettings = true }) { Text("⚙ Настройки") }
+            TextButton(onClick = { showSettings = true }) { Text("Настройки") }
         }
         Spacer(Modifier.height(8.dp))
         DayCard(
@@ -122,15 +122,11 @@ fun AppScreen() {
             onDismissRequest = { dialogDay = null },
             title = { Text("Расписание на ${dayName(day)}") },
             text = { Text("Что сделать?") },
-            confirmButton = { TextButton(onClick = { uploadDay = day; dialogDay = null }) { Text("Изменить (фото)") } },
+            confirmButton = { TextButton(onClick = { uploadDay = day; dialogDay = null }) { Text("Изменить") } },
             dismissButton = {
                 Row {
-                    TextButton(onClick = { Storage.deleteDay(ctx, day); dialogDay = null; refresh() }) {
-                        Text("Удалить", color = Color.Red)
-                    }
-                    TextButton(onClick = { editLessons = Storage.getDay(ctx, day); editForDay = day; dialogDay = null }) {
-                        Text("Вручную")
-                    }
+                    TextButton(onClick = { Storage.deleteDay(ctx, day); dialogDay = null; refresh() }) { Text("Удалить") }
+                    TextButton(onClick = { editLessons = Storage.getDay(ctx, day); editForDay = day; dialogDay = null }) { Text("Вручную") }
                 }
             }
         )
@@ -143,13 +139,13 @@ fun AppScreen() {
             text = { Text("Выбери способ") },
             confirmButton = {
                 TextButton(onClick = {
-                    val file = File(ctx.cacheDir, "photo_${System.currentTimeMillis()}.jpg")
+                    val file = File(ctx.cacheDir, "photo.jpg")
                     val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", file)
                     cameraUri.value = uri
                     takePhoto.launch(uri)
-                }) { Text("📷 Камера") }
+                }) { Text("Камера") }
             },
-            dismissButton = { TextButton(onClick = { pickGallery.launch("image/*") }) { Text("🖼 Галерея") } }
+            dismissButton = { TextButton(onClick = { pickGallery.launch("image/*") }) { Text("Галерея") } }
         )
     }
 
@@ -185,17 +181,15 @@ fun DayCard(title: String, lessons: List<Lesson>, enabled: Boolean, onUpload: ()
         )
     ) {
         Column(Modifier.padding(16.dp)) {
-            Text(title, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+            Text(title, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(8.dp))
-            if (!enabled) Text("Выходной", color = Color.Gray)
+            if (!enabled) Text("Выходной")
             else if (lessons.isEmpty()) {
-                Text("Расписание не загружено")
+                Text("Нет расписания")
                 Spacer(Modifier.height(8.dp))
                 Button(onClick = onUpload) { Text("Загрузить фото") }
             } else {
                 lessons.forEach { l -> Text("${l.startTime}–${l.endTime}  ${l.subject}") }
-                Spacer(Modifier.height(4.dp))
-                Text("Зажми карточку для изменения/удаления", style = MaterialTheme.typography.labelSmall)
             }
         }
     }
@@ -219,7 +213,7 @@ fun LessonEditorDialog(initial: List<Lesson>, onDismiss: () -> Unit, onSave: (Li
                         OutlinedTextField(l.subject, { v -> lessons = lessons.toMutableList().also { it[idx] = l.copy(subject = v) } }, label = { Text("Предмет") }, modifier = Modifier.weight(1f))
                     }
                 }
-                item { TextButton(onClick = { lessons = lessons + Lesson(lessons.size + 1, "12:00", "12:40", "Новый урок") }) { Text("+ Добавить") } }
+                item { TextButton(onClick = { lessons = lessons + Lesson(lessons.size + 1, "12:00", "12:40", "Урок") }) { Text("+ Добавить") } }
             }
         },
         confirmButton = { TextButton(onClick = { onSave(lessons) }) { Text("Сохранить") } },
@@ -242,7 +236,7 @@ fun SettingsDialog(current: AppSettings, onDismiss: () -> Unit, onSave: (AppSett
         title = { Text("Настройки") },
         text = {
             LazyColumn(Modifier.heightIn(max = 450.dp)) {
-                item { OutlinedTextField(className, { className = it }, label = { Text("Класс на фото (7а)") }) }
+                item { OutlinedTextField(className, { className = it }, label = { Text("Класс") }) }
                 item {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Смена: ")
@@ -253,25 +247,23 @@ fun SettingsDialog(current: AppSettings, onDismiss: () -> Unit, onSave: (AppSett
                 }
                 item {
                     Row {
-                        OutlinedTextField(maxStart, { maxStart = it }, label = { Text("Начало макс") }, modifier = Modifier.weight(1f))
+                        OutlinedTextField(maxStart, { maxStart = it }, label = { Text("Начало") }, modifier = Modifier.weight(1f))
                         Spacer(Modifier.width(4.dp))
-                        OutlinedTextField(maxEnd, { maxEnd = it }, label = { Text("Конец макс") }, modifier = Modifier.weight(1f))
+                        OutlinedTextField(maxEnd, { maxEnd = it }, label = { Text("Конец") }, modifier = Modifier.weight(1f))
                     }
                 }
-                item { OutlinedTextField(lessonMin.toString(), { lessonMin = it.toIntOrNull() ?: 40 }, label = { Text("Длина урока (мин)") }) }
+                item { OutlinedTextField(lessonMin.toString(), { lessonMin = it.toIntOrNull() ?: 40 }, label = { Text("Длина (мин)") }) }
                 item {
-                    Text("Учебные дни:")
                     Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                         (1..7).forEach { d ->
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Checkbox(checked = d in days, onCheckedChange = { c -> days = if (c) days + d else days - d })
-                                Text(dayName(d), style = MaterialTheme.typography.labelSmall)
+                                Text(dayName(d))
                             }
                         }
                     }
                 }
                 item {
-                    Text("Особые дни (мин):")
                     (1..7).forEach { d ->
                         if (d in days) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
