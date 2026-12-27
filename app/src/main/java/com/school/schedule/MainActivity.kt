@@ -206,11 +206,11 @@ fun LessonEditorDialog(initial: List<Lesson>, onDismiss: () -> Unit, onSave: (Li
                 items(lessons.size) { idx ->
                     val l = lessons[idx]
                     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        TextField(value = l.startTime, onValueChange = { v -> lessons = lessons.toMutableList().also { it[idx] = l.copy(startTime = v) } }, label = { Text("Нач") }, modifier = Modifier.width(72.dp))
+                        TextField(value = l.startTime, onValueChange = { v -> lessons = lessons.toMutableList().also { it[idx] = l.copy(startTime = v) } }, , modifier = Modifier.width(72.dp))
                         Spacer(Modifier.width(4.dp))
-                        TextField(value = l.endTime, onValueChange = { v -> lessons = lessons.toMutableList().also { it[idx] = l.copy(endTime = v) } }, label = { Text("Кон") }, modifier = Modifier.width(72.dp))
+                        TextField(value = l.endTime, onValueChange = { v -> lessons = lessons.toMutableList().also { it[idx] = l.copy(endTime = v) } }, , modifier = Modifier.width(72.dp))
                         Spacer(Modifier.width(4.dp))
-                        TextField(value = l.subject, onValueChange = { v -> lessons = lessons.toMutableList().also { it[idx] = l.copy(subject = v) } }, label = { Text("Предмет") }, modifier = Modifier.weight(1f))
+                        TextField(value = l.subject, onValueChange = { v -> lessons = lessons.toMutableList().also { it[idx] = l.copy(subject = v) } }, , modifier = Modifier.weight(1f))
                     }
                 }
                 item { TextButton(onClick = { lessons = lessons + Lesson(lessons.size + 1, "12:00", "12:40", "Урок") }) { Text("+ Добавить") } }
@@ -236,7 +236,7 @@ fun SettingsDialog(current: AppSettings, onDismiss: () -> Unit, onSave: (AppSett
         title = { Text("Настройки") },
         text = {
             LazyColumn(Modifier.heightIn(max = 450.dp)) {
-                item { TextField(className, { className = it }, label = { Text("Класс") }) }
+                item { TextField(value = className, onValueChange = { className = it }, ) }
                 item {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Смена: ")
@@ -247,12 +247,12 @@ fun SettingsDialog(current: AppSettings, onDismiss: () -> Unit, onSave: (AppSett
                 }
                 item {
                     Row {
-                        TextField(maxStart, { maxStart = it }, label = { Text("Начало") }, modifier = Modifier.weight(1f))
+                        TextField(value = maxStart, onValueChange = { maxStart = it }, , modifier = Modifier.weight(1f))
                         Spacer(Modifier.width(4.dp))
-                        TextField(maxEnd, { maxEnd = it }, label = { Text("Конец") }, modifier = Modifier.weight(1f))
+                        TextField(value = maxEnd, onValueChange = { maxEnd = it }, , modifier = Modifier.weight(1f))
                     }
                 }
-                item { TextField(lessonMin.toString(), { lessonMin = it.toIntOrNull() ?: 40 }, label = { Text("Длина (мин)") }) }
+                item { TextField(value = lessonMin.toString(), onValueChange = { lessonMin = it.toIntOrNull() ?: 40 }, label = { Text("Длина (мин)") }) }
                 item {
                     Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                         (1..7).forEach { d ->
