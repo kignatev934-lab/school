@@ -45,6 +45,7 @@ import androidx.glance.unit.ColorProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 import java.time.LocalDateTime
 
 private val Cream = Color(0xFFFAF9F5)
@@ -83,9 +84,11 @@ private fun duration(minutes: Int): String = when {
 
 private fun name(l: Lesson): String = l.subject.ifBlank { "Урок" }
 
-private fun preview(context: Context, today: Int, settings: AppSettings): String {
-    val day = Storage.nextStudyDay(today, settings.studyDays) ?: return ""
-    val label = if (day == today % 7 + 1) "Завтра" else dayName(day)
+private fun preview(context: Context, today: LocalDate, settings: AppSettings): String {
+    val date = Storage.nextStudyDate(settings, today) ?: return ""
+    val day = date.dayOfWeek.value
+    val label = if (date == today.plusDays(1)) "Завтра"
+    else "${dayName(day)} %02d.%02d".format(date.dayOfMonth, date.monthValue)
     val first = Storage.getDay(context, day).firstOrNull()
         ?: return "$label: расписание не загружено"
     return "$label с ${first.startTime}: ${name(first)}"
@@ -96,8 +99,13 @@ private fun buildModel(context: Context, now: LocalDateTime): WidgetModel {
     val today = now.dayOfWeek.value
     val header = "${settings.className} • ${dayName(today)}"
 
+    val date = now.toLocalDate()
+    val holiday = Storage.holidayOn(settings, date)
+    if (holiday != null) {
+        return WidgetModel(header, holiday.name.ifBlank { "Каникулы" }, first = preview(context, date, settings))
+    }
     if (today !in settings.studyDays) {
-        return WidgetModel(header, "Сегодня выходной", first = preview(context, today, settings))
+        return WidgetModel(header, "Сегодня выходной", first = preview(context, date, settings))
     }
     val lessons = Storage.getDay(context, today)
     if (lessons.isEmpty()) {
@@ -131,7 +139,7 @@ private fun buildModel(context: Context, now: LocalDateTime): WidgetModel {
             "Дальше: ${name(next)}",
             "${next.startTime} – ${next.endTime}"
         )
-        else -> WidgetModel(header, "Уроки закончены", first = preview(context, today, settings))
+        else -> WidgetModel(header, "Уроки закончены", first = preview(context, date, settings))
     }
 }
 

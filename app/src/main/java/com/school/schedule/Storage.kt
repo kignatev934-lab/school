@@ -5,8 +5,12 @@ import android.content.Intent
 import android.content.SharedPreferences
 import org.json.JSONArray
 import org.json.JSONObject
+import java.time.LocalDate
 
 data class Lesson(val number: Int, val startTime: String /* HH:mm */, val endTime: String, val subject: String)
+
+/** Days without school; both dates are inclusive, ISO yyyy-MM-dd. */
+data class Holiday(val from: String, val to: String, val name: String)
 
 data class AppSettings(
     val className: String = "7а",
@@ -16,7 +20,8 @@ data class AppSettings(
     val maxEnd: String = "16:10",
     val defaultLessonMinutes: Int = 40,
     val specialDays: Map<Int, Int> = emptyMap(),
-    val theme: Int = 0 // 0 = system, 1 = dark, 2 = light
+    val theme: Int = 0, // 0 = system, 1 = dark, 2 = light
+    val holidays: List<Holiday> = emptyList()
 )
 
 object TimeUtil {
@@ -129,6 +134,16 @@ object Storage {
         } catch (_: Exception) {
         }
 
+        val holidays = mutableListOf<Holiday>()
+        try {
+            val arr = JSONArray(string("holidays") ?: "[]")
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                holidays.add(Holiday(o.optString("from"), o.optString("to"), o.optString("name")))
+            }
+        } catch (_: Exception) {
+        }
+
         return AppSettings(
             className = string("class_name") ?: def.className,
             shift = int("shift")?.takeIf { it in 1..2 } ?: def.shift,
@@ -137,14 +152,18 @@ object Storage {
             maxEnd = string("max_end")?.let { TimeUtil.normalize(it) } ?: def.maxEnd,
             defaultLessonMinutes = int("lesson_minutes")?.takeIf { it > 0 } ?: def.defaultLessonMinutes,
             specialDays = special,
-            theme = int("theme")?.takeIf { it in 0..2 } ?: 0
+            theme = int("theme")?.takeIf { it in 0..2 } ?: 0,
+            holidays = holidays
         )
     }
 
     fun saveSettings(context: Context, s: AppSettings) {
         val obj = JSONObject()
         s.specialDays.forEach { (k, v) -> obj.put(k.toString(), v) }
+        val free = JSONArray()
+        s.holidays.forEach { free.put(JSONObject().put("from", it.from).put("to", it.to).put("name", it.name)) }
         prefs(context).edit()
+            .putString("holidays", free.toString())
             .putString("study_days", s.studyDays.sorted().joinToString(","))
             .putString("class_name", s.className)
             .putInt("shift", s.shift)
@@ -166,6 +185,16 @@ object Storage {
         }
         return null
     }
+
+    fun holidayOn(s: AppSettings, date: LocalDate): Holiday? {
+        val day = date.toString() // ISO dates compare in date order
+        return s.holidays.firstOrNull { day >= it.from && day <= it.to }
+    }
+
+    /** First date after [today] that is a study weekday and not a holiday. */
+    fun nextStudyDate(s: AppSettings, today: LocalDate): LocalDate? =
+        (1L..400L).map { today.plusDays(it) }
+            .firstOrNull { it.dayOfWeek.value in s.studyDays && holidayOn(s, it) == null }
 
     fun lessonMinutesForDay(s: AppSettings, day: Int): Int = s.specialDays[day] ?: s.defaultLessonMinutes
 }

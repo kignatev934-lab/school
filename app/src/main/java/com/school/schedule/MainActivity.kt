@@ -1,5 +1,6 @@
 package com.school.schedule
 
+import android.app.DatePickerDialog
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -182,6 +183,9 @@ private fun fullDayName(d: Int) = when (d) {
 private fun toRows(lessons: List<Lesson>): ArrayList<String> =
     ArrayList(lessons.flatMap { listOf(it.startTime, it.endTime, it.subject) })
 
+/** "2026-12-31" -> "31.12.2026" */
+private fun shortDate(iso: String): String = iso.split("-").reversed().joinToString(".")
+
 private fun nowMinutes(): Int = LocalTime.now().let { it.hour * 60 + it.minute }
 
 class MainActivity : ComponentActivity() {
@@ -212,7 +216,10 @@ private fun AppScreen(model: MainViewModel) {
 
     val settings = remember(refreshKey) { Storage.getSettings(ctx) }
     val today = remember(refreshKey) { LocalDate.now().dayOfWeek.value }
-    val nextDay = Storage.nextStudyDay(today, settings.studyDays)
+    val date = remember(refreshKey) { LocalDate.now() }
+    val holiday = Storage.holidayOn(settings, date)
+    val nextDate = Storage.nextStudyDate(settings, date)
+    val nextDay = nextDate?.dayOfWeek?.value
 
     var menuDay by rememberSaveable { mutableStateOf<Int?>(null) }
     var sourceDay by rememberSaveable { mutableStateOf<Int?>(null) }
@@ -287,12 +294,14 @@ private fun AppScreen(model: MainViewModel) {
             }
 
             val todayLessons = remember(refreshKey, today) { Storage.getDay(ctx, today) }
-            val studyToday = today in settings.studyDays
+            val studyToday = today in settings.studyDays && holiday == null
             DayCard(
                 title = "Сегодня",
                 subtitle = fullDayName(today),
                 lessons = todayLessons,
                 dayOff = !studyToday,
+                dayOffText = holiday?.let { "${it.name.ifBlank { "Каникулы" }} — в школу не надо." }
+                    ?: "Выходной — можно отдохнуть.",
                 now = minute,
                 onUpload = { sourceDay = today },
                 onLongClick = { menuDay = today }
@@ -302,8 +311,8 @@ private fun AppScreen(model: MainViewModel) {
                 val nextLessons = remember(refreshKey, nextDay) { Storage.getDay(ctx, nextDay) }
                 DayCard(
                     title = "Завтра",
-                    subtitle = if (nextDay == today % 7 + 1) fullDayName(nextDay)
-                    else "следующий учебный день: ${fullDayName(nextDay)}",
+                    subtitle = if (nextDate == date.plusDays(1)) fullDayName(nextDay)
+                    else "следующий учебный день: ${fullDayName(nextDay)}, ${shortDate(nextDate.toString())}",
                     lessons = nextLessons,
                     dayOff = false,
                     onUpload = { sourceDay = nextDay },
@@ -453,6 +462,7 @@ private fun DayCard(
     lessons: List<Lesson>,
     dayOff: Boolean,
     now: Int = -1,
+    dayOffText: String = "",
     onUpload: () -> Unit,
     onLongClick: () -> Unit
 ) {
@@ -470,7 +480,7 @@ private fun DayCard(
         Muted(subtitle)
         Spacer(Modifier.height(16.dp))
         when {
-            dayOff -> Text("Выходной — можно отдохнуть.")
+            dayOff -> Text(dayOffText)
             lessons.isEmpty() -> {
                 Text("Расписания пока нет.")
                 Spacer(Modifier.height(16.dp))
@@ -683,6 +693,22 @@ private fun SettingsDialog(current: AppSettings, onDismiss: () -> Unit, onSave: 
     var className by rememberSaveable { mutableStateOf(current.className) }
     var shift by rememberSaveable { mutableStateOf(current.shift) }
     var theme by rememberSaveable { mutableStateOf(current.theme) }
+    var holidays by rememberSaveable {
+        mutableStateOf(ArrayList(current.holidays.map { "${it.from}|${it.to}|${it.name}" }))
+    }
+    var holidayName by rememberSaveable { mutableStateOf("") }
+    var holidayFrom by rememberSaveable { mutableStateOf("") }
+    var holidayTo by rememberSaveable { mutableStateOf("") }
+    val context = LocalContext.current
+
+    fun pickDate(initial: String, onPick: (String) -> Unit) {
+        val start = if (initial.isEmpty()) LocalDate.now() else LocalDate.parse(initial)
+        DatePickerDialog(
+            context,
+            { _, year, month, day -> onPick(LocalDate.of(year, month + 1, day).toString()) },
+            start.year, start.monthValue - 1, start.dayOfMonth
+        ).show()
+    }
     var days by rememberSaveable { mutableStateOf(ArrayList(current.studyDays)) }
     var maxStart by rememberSaveable { mutableStateOf(current.maxStart) }
     var maxEnd by rememberSaveable { mutableStateOf(current.maxEnd) }
@@ -711,7 +737,8 @@ private fun SettingsDialog(current: AppSettings, onDismiss: () -> Unit, onSave: 
                 onSave(
                     AppSettings(
                         className.trim(), shift, days.toSet(), start!!, end!!,
-                        minutes(length)!!, specialDays, theme
+                        minutes(length)!!, specialDays, theme,
+                        holidays.map { it.split("|", limit = 3) }.map { Holiday(it[0], it[1], it[2]) }
                     )
                 )
             }
@@ -727,6 +754,35 @@ private fun SettingsDialog(current: AppSettings, onDismiss: () -> Unit, onSave: 
                 Text(label)
             }
         }
+        Spacer(Modifier.height(16.dp))
+        Muted("Каникулы и праздники")
+        holidays.forEachIndexed { index, item ->
+            val (from, to, name) = item.split("|", limit = 3)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(name.ifBlank { "Каникулы" })
+                    Muted(if (from == to) shortDate(from) else "${shortDate(from)} – ${shortDate(to)}")
+                }
+                TextButton(onClick = {
+                    holidays = ArrayList(holidays.filterIndexed { i, _ -> i != index })
+                }) { Text("Удалить") }
+            }
+        }
+        LabeledField("Название", holidayName, { holidayName = it }, Modifier.fillMaxWidth(), placeholder = "Зимние каникулы")
+        TextButton(onClick = { pickDate(holidayFrom) { holidayFrom = it } }) {
+            Text(if (holidayFrom.isEmpty()) "Первый день" else "С ${shortDate(holidayFrom)}")
+        }
+        TextButton(onClick = { pickDate(holidayTo.ifEmpty { holidayFrom }) { holidayTo = it } }) {
+            Text(if (holidayTo.isEmpty()) "Последний день (если несколько)" else "По ${shortDate(holidayTo)}")
+        }
+        PrimaryButton("Добавить", enabled = holidayFrom.isNotEmpty() && (holidayTo.isEmpty() || holidayTo >= holidayFrom)) {
+            val item = "$holidayFrom|${holidayTo.ifEmpty { holidayFrom }}|${holidayName.trim()}"
+            holidays = ArrayList((holidays + item).sorted())
+            holidayName = ""
+            holidayFrom = ""
+            holidayTo = ""
+        }
+        Muted("После добавления нажмите «Сохранить» внизу.")
         Spacer(Modifier.height(16.dp))
         LabeledField("Класс", className, { className = it }, Modifier.fillMaxWidth(), isError = className.isBlank())
         Spacer(Modifier.height(16.dp))
