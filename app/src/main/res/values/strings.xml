@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">Расписание</string>
+    <string name="widget_description">Текущий урок, перемены и сколько минут осталось</string>
+    <string name="widget_loading">Загружаем расписание…</string>
 </resources>

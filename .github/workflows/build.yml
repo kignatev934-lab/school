@@ -12,6 +12,9 @@ jobs:
       - uses: gradle/actions/setup-gradle@v3
         with:
           gradle-version: '8.2'
+      - run: |
+          mkdir -p app/src/main/assets/tessdata
+          curl -fL -o app/src/main/assets/tessdata/rus.traineddata https://github.com/tesseract-ocr/tessdata_fast/raw/main/rus.traineddata
       - run: gradle assembleDebug
       - uses: actions/upload-artifact@v4
         with:

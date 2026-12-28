@@ -2,20 +2,30 @@ package com.school.schedule
 
 import android.app.AlarmManager
 import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
 import android.content.BroadcastReceiver
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
+import androidx.glance.LocalContext
 import androidx.glance.action.actionStartActivity
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
+import androidx.glance.appwidget.appWidgetBackground
+import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
-import androidx.glance.appwidget.updateAll
+import androidx.glance.appwidget.state.updateAppWidgetState
 import androidx.glance.background
+import androidx.glance.currentState
 import androidx.glance.layout.Column
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.padding
@@ -26,115 +36,203 @@ import androidx.glance.unit.ColorProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import java.time.Duration
-import java.time.LocalDate
-import java.time.LocalTime
+import java.time.LocalDateTime
+
+private val Cream = Color(0xFFFAF9F5)
+private val Terracotta = Color(0xFFC96442)
+private val Ink = Color(0xFF3D3929)
+private val Muted = Color(0xFF77705F)
+
+/** Bumped on every tick so that a running Glance session recomposes. */
+private val TickKey = longPreferencesKey("tick")
+
+private data class WidgetModel(
+    val header: String,
+    val title: String,
+    val detail: String = "",
+    val extra: String = "",
+    val preview: String = ""
+)
+
+private fun duration(minutes: Int): String = when {
+    minutes < 60 -> "$minutes мин"
+    minutes % 60 == 0 -> "${minutes / 60} ч"
+    else -> "${minutes / 60} ч ${minutes % 60} мин"
+}
+
+private fun name(l: Lesson): String = l.subject.ifBlank { "Урок" }
+
+private fun preview(context: Context, today: Int, settings: AppSettings): String {
+    val day = Storage.nextStudyDay(today, settings.studyDays) ?: return ""
+    val label = if (day == today % 7 + 1) "Завтра" else dayName(day)
+    val first = Storage.getDay(context, day).firstOrNull()
+        ?: return "$label: расписание не загружено"
+    return "$label с ${first.startTime}: ${name(first)}"
+}
+
+private fun buildModel(context: Context, now: LocalDateTime): WidgetModel {
+    val settings = Storage.getSettings(context)
+    val today = now.dayOfWeek.value
+    val header = "${settings.className} • ${dayName(today)}"
+
+    if (today !in settings.studyDays) {
+        return WidgetModel(header, "Сегодня выходной", "Отдыхай!", preview = preview(context, today, settings))
+    }
+    val lessons = Storage.getDay(context, today)
+    if (lessons.isEmpty()) {
+        return WidgetModel(header, "Нет расписания на сегодня", "Открой приложение и загрузи фото")
+    }
+
+    // Whole minutes: at 12:00:30 a lesson ending at 12:40 has "40 мин" left.
+    val time = now.hour * 60 + now.minute
+    fun start(l: Lesson) = TimeUtil.toMinutes(l.startTime) ?: 0
+    fun end(l: Lesson) = TimeUtil.toMinutes(l.endTime) ?: 0
+
+    val current = lessons.firstOrNull { time >= start(it) && time < end(it) }
+    val next = lessons.firstOrNull { start(it) > time }
+
+    return when {
+        current != null -> WidgetModel(
+            header,
+            "Сейчас: ${name(current)}",
+            "Осталось ${duration(end(current) - time)} (до ${current.endTime})",
+            next?.let { "Дальше: ${name(it)} в ${it.startTime}" } ?: "Последний урок"
+        )
+        next != null -> WidgetModel(
+            header,
+            if (next == lessons.first()) "Скоро уроки" else "Перемена",
+            "${name(next)} в ${next.startTime}",
+            "Через ${duration(start(next) - time)}"
+        )
+        else -> WidgetModel(header, "Уроки закончены", preview = preview(context, today, settings))
+    }
+}
 
 class ScheduleWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val settings = Storage.getSettings(context)
-        val today = LocalDate.now().dayOfWeek.value
-        val isStudy = today in settings.studyDays
-        val lessons = if (isStudy) Storage.getDay(context, today) else emptyList()
-        val now = LocalTime.now()
-
-        var status = "Сегодня выходной"
-        var detail = "Отдыхай"
-        var nextText = ""
-        var finished = false
-
-        if (isStudy) {
-            if (lessons.isEmpty()) {
-                status = "Нет расписания на сегодня"
-                detail = "Открой приложение и загрузи фото"
-            } else {
-                var current: Lesson? = null
-                var next: Lesson? = null
-                var mins = 0L
-                var isBreak = false
-
-                for (i in lessons.indices) {
-                    val l = lessons[i]
-                    val st = LocalTime.parse(l.startTime)
-                    val en = LocalTime.parse(l.endTime)
-                    if (now in st..en) {
-                        current = l; next = lessons.getOrNull(i + 1)
-                        mins = Duration.between(now, en).toMinutes(); break
-                    } else if (now < st) {
-                        next = l; mins = Duration.between(now, st).toMinutes()
-                        isBreak = true; break
-                    }
-                }
-                if (current == null && next == null) finished = true
-
-                when {
-                    current != null -> {
-                        status = "Сейчас: ${current.subject}"
-                        detail = "До конца: $mins мин (${current.endTime})"
-                        nextText = next?.let { "Дальше: ${it.subject} в ${it.startTime}" } ?: "Последний урок"
-                    }
-                    isBreak && next != null -> {
-                        status = "Перемена"
-                        detail = "Следующий: ${next.subject} в ${next.startTime}"
-                        nextText = "Через $mins мин"
-                    }
-                    finished -> {
-                        status = "Уроки закончены"
-                        detail = "Хорошего отдыха!"
-                    }
-                }
-            }
-        }
-
-        val nextDay = Storage.nextStudyDay(today, settings.studyDays)
-        val preview = if (finished && nextDay != null) {
-            val nl = Storage.getDay(context, nextDay)
-            if (nl.isNotEmpty()) "Завтра: ${nl.first().subject} в ${nl.first().startTime}"
-            else "Завтра расписание не загружено"
-        } else ""
-
-        provideContent {
-            Column(
-                modifier = GlanceModifier
-                    .fillMaxSize()
-                    .background(ColorProvider(Color(0xFF1E293B)))
-                    .padding(12.dp)
-                    .clickable(actionStartActivity<MainActivity>())
-            ) {
-                Text("${settings.className} • ${dayName(today)}",
-                    style = TextStyle(color = ColorProvider(Color(0xFF94A3B8)), fontWeight = FontWeight.Medium))
-                Text(status, style = TextStyle(color = ColorProvider(Color.White), fontWeight = FontWeight.Bold))
-                Text(detail, style = TextStyle(color = ColorProvider(Color(0xFFE2E8F0))))
-                if (nextText.isNotEmpty()) Text(nextText, style = TextStyle(color = ColorProvider(Color(0xFF38BDF8))))
-                if (preview.isNotEmpty()) Text(preview, style = TextStyle(color = ColorProvider(Color(0xFF94A3B8))))
-            }
-        }
+        // Everything time- or data-dependent is read inside the composition:
+        // provideGlance is not re-run while a Glance session is still alive.
+        provideContent { WidgetContent() }
     }
+}
+
+@Composable
+private fun WidgetContent() {
+    currentState(TickKey) // subscribes this composable to ticks
+    val model = buildModel(LocalContext.current, LocalDateTime.now())
+
+    Column(
+        modifier = GlanceModifier
+            .fillMaxSize()
+            .appWidgetBackground()
+            .background(ColorProvider(Cream))
+            .cornerRadius(16.dp)
+            .padding(12.dp)
+            .clickable(actionStartActivity<MainActivity>())
+    ) {
+        Line(model.header, Muted, 12, FontWeight.Medium)
+        Line(model.title, Terracotta, 16, FontWeight.Bold)
+        Line(model.detail, Ink, 14)
+        Line(model.extra, Muted, 13)
+        Line(model.preview, Ink, 13)
+    }
+}
+
+@Composable
+private fun Line(text: String, color: Color, size: Int, weight: FontWeight = FontWeight.Normal) {
+    if (text.isEmpty()) return
+    Text(
+        text,
+        style = TextStyle(color = ColorProvider(color), fontSize = size.sp, fontWeight = weight),
+        maxLines = 2
+    )
 }
 
 class ScheduleWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = ScheduleWidget()
+
+    override fun onEnabled(context: Context) {
+        super.onEnabled(context)
+        WidgetScheduler.start(context)
+    }
+
+    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
+        super.onUpdate(context, appWidgetManager, appWidgetIds)
+        // Runs every updatePeriodMillis too, which restores the alarm if it was lost.
+        WidgetScheduler.start(context)
+    }
+
+    override fun onDisabled(context: Context) {
+        super.onDisabled(context)
+        WidgetScheduler.stop(context)
+    }
 }
 
 class WidgetTickReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        val app = context.applicationContext
         val pending = goAsync()
-        CoroutineScope(Dispatchers.IO).launch {
-            try { ScheduleWidget().updateAll(context) } finally { pending.finish() }
+        CoroutineScope(Dispatchers.Default).launch {
+            try {
+                val widget = ScheduleWidget()
+                GlanceAppWidgetManager(app).getGlanceIds(ScheduleWidget::class.java).forEach { id ->
+                    updateAppWidgetState(app, id) { it[TickKey] = System.currentTimeMillis() }
+                    widget.update(app, id)
+                }
+            } catch (e: Exception) {
+                android.util.Log.w("ScheduleWidget", "Widget update failed", e)
+            } finally {
+                pending.finish()
+            }
         }
     }
 }
 
+/** Boot, app update, and manual time / time zone changes. */
 class BootReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) { WidgetScheduler.start(context) }
+    override fun onReceive(context: Context, intent: Intent) {
+        when (intent.action) {
+            Intent.ACTION_BOOT_COMPLETED,
+            Intent.ACTION_MY_PACKAGE_REPLACED,
+            Intent.ACTION_TIME_CHANGED,
+            Intent.ACTION_TIMEZONE_CHANGED -> {
+                WidgetScheduler.start(context)
+                // Redraw now instead of waiting for the first alarm.
+                context.sendBroadcast(Intent(context, WidgetTickReceiver::class.java))
+            }
+        }
+    }
 }
 
 object WidgetScheduler {
+    private const val REQUEST = 100
+    private const val MINUTE = 60_000L
+
+    private fun tickIntent(context: Context): PendingIntent = PendingIntent.getBroadcast(
+        context,
+        REQUEST,
+        Intent(context, WidgetTickReceiver::class.java),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+    )
+
+    /**
+     * Schedules a tick about once a minute while at least one widget exists. Safe to call repeatedly.
+     * Inexact and non-wakeup, so it needs no permission and does not wake a sleeping phone.
+     */
     fun start(context: Context) {
+        val ids = AppWidgetManager.getInstance(context)
+            .getAppWidgetIds(ComponentName(context, ScheduleWidgetReceiver::class.java))
+        if (ids.isEmpty()) {
+            stop(context)
+            return
+        }
         val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        val pi = PendingIntent.getBroadcast(context, 100,
-            Intent(context, WidgetTickReceiver::class.java),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        am.setInexactRepeating(AlarmManager.RTC, System.currentTimeMillis() + 60_000, 60_000, pi)
+        val nextMinute = (System.currentTimeMillis() / MINUTE + 1) * MINUTE
+        am.setInexactRepeating(AlarmManager.RTC, nextMinute, MINUTE, tickIntent(context))
+    }
+
+    fun stop(context: Context) {
+        val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        am.cancel(tickIntent(context))
     }
 }
