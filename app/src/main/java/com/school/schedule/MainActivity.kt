@@ -46,10 +46,12 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.time.LocalDate
+import java.time.LocalTime
 
 private const val MAX_IMAGE_SIDE = 3000
 private const val DEFAULT_SUBJECT = "Урок"
@@ -180,6 +182,8 @@ private fun fullDayName(d: Int) = when (d) {
 private fun toRows(lessons: List<Lesson>): ArrayList<String> =
     ArrayList(lessons.flatMap { listOf(it.startTime, it.endTime, it.subject) })
 
+private fun nowMinutes(): Int = LocalTime.now().let { it.hour * 60 + it.minute }
+
 class MainActivity : ComponentActivity() {
     private val model: MainViewModel by viewModels()
 
@@ -258,6 +262,14 @@ private fun AppScreen(model: MainViewModel) {
         }
     }
 
+    var minute by remember { mutableStateOf(nowMinutes()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            minute = nowMinutes()
+            delay(5_000)
+        }
+    }
+
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colors.background) {
         Column(
             Modifier
@@ -281,6 +293,7 @@ private fun AppScreen(model: MainViewModel) {
                 subtitle = fullDayName(today),
                 lessons = todayLessons,
                 dayOff = !studyToday,
+                now = minute,
                 onUpload = { sourceDay = today },
                 onLongClick = { menuDay = today }
             )
@@ -302,6 +315,10 @@ private fun AppScreen(model: MainViewModel) {
 
             Muted("Удерживайте карточку, чтобы изменить или удалить расписание.")
         }
+        Snowfall(
+            if (MaterialTheme.colors.isLight) Color(0x998AA9C4) else Color(0xAAFFFFFF),
+            Modifier.fillMaxSize()
+        )
     }
 
     menuDay?.let { day ->
@@ -435,6 +452,7 @@ private fun DayCard(
     subtitle: String,
     lessons: List<Lesson>,
     dayOff: Boolean,
+    now: Int = -1,
     onUpload: () -> Unit,
     onLongClick: () -> Unit
 ) {
@@ -459,17 +477,41 @@ private fun DayCard(
                 PrimaryButton("Загрузить фото", onClick = onUpload)
             }
             else -> lessons.forEachIndexed { index, lesson ->
-                if (index > 0) Divider(color = hairline())
-                Row(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
+                val active = now >= (TimeUtil.toMinutes(lesson.startTime) ?: 0) &&
+                    now < (TimeUtil.toMinutes(lesson.endTime) ?: 0)
+                val accent = MaterialTheme.colors.primary
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 3.dp)
+                        .clip(MaterialTheme.shapes.small)
+                        .background(if (active) accent.copy(alpha = 0.14f) else Color.Transparent)
+                        .padding(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        Modifier
+                            .size(30.dp)
+                            .clip(MaterialTheme.shapes.small)
+                            .background(if (active) accent else accent.copy(alpha = 0.12f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            "${index + 1}",
+                            color = if (active) MaterialTheme.colors.onPrimary else accent,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
                     Text(
-                        "${index + 1}",
-                        modifier = Modifier.width(28.dp),
-                        color = MaterialTheme.colors.primary,
-                        fontWeight = FontWeight.Medium
+                        lesson.subject,
+                        Modifier.weight(1f),
+                        fontWeight = if (active) FontWeight.Bold else FontWeight.Normal
                     )
-                    Column(Modifier.weight(1f)) {
-                        Text(lesson.subject)
-                        Muted("${lesson.startTime} – ${lesson.endTime}")
+                    Spacer(Modifier.width(8.dp))
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(lesson.startTime, style = MaterialTheme.typography.body2)
+                        Muted(lesson.endTime)
                     }
                 }
             }

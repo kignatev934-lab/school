@@ -25,6 +25,10 @@ import androidx.glance.appwidget.appWidgetBackground
 import androidx.glance.appwidget.provideContent
 import androidx.glance.appwidget.state.updateAppWidgetState
 import androidx.glance.background
+import androidx.glance.layout.height
+import androidx.glance.layout.Box
+import androidx.glance.appwidget.AndroidRemoteViews
+import android.widget.RemoteViews
 import androidx.glance.layout.width
 import androidx.glance.layout.Spacer
 import androidx.glance.layout.Row
@@ -48,15 +52,15 @@ private val Terracotta = Color(0xFFC96442)
 private val Ink = Color(0xFF3D3929)
 private val Muted = Color(0xFF77705F)
 
-private class Palette(val ink: Color, val muted: Color, val background: Int)
+private class Palette(val ink: Color, val muted: Color, val background: Int, val snow: Int)
 
 private fun palette(context: Context): Palette {
     val night = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
         Configuration.UI_MODE_NIGHT_YES
     val theme = Storage.getSettings(context).theme
     return if (theme == 1 || (theme == 0 && night))
-        Palette(Color(0xFFF0EEE6), Color(0xFFB7B2A5), R.drawable.widget_background_dark)
-    else Palette(Ink, Muted, R.drawable.widget_background)
+        Palette(Color(0xFFF0EEE6), Color(0xFFB7B2A5), R.drawable.widget_background_dark, R.layout.widget_snow_dark)
+    else Palette(Ink, Muted, R.drawable.widget_background, R.layout.widget_snow_light)
 }
 
 /** Bumped on every tick so that a running Glance session recomposes. */
@@ -143,28 +147,36 @@ private fun WidgetContent() {
     val model = buildModel(LocalContext.current, LocalDateTime.now())
     val colors = palette(LocalContext.current)
 
-    Column(
+    val context = LocalContext.current
+    Box(
         modifier = GlanceModifier
             .fillMaxSize()
             .appWidgetBackground()
             .background(ImageProvider(colors.background))
-            .padding(horizontal = 14.dp, vertical = 10.dp)
             .clickable(actionStartActivity<MainActivity>())
     ) {
-        Line(model.header, colors.muted, 12)
-        Line(model.title, colors.ink, 16, FontWeight.Bold)
-        if (model.big.isNotEmpty()) {
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text(
-                    model.big,
-                    style = TextStyle(color = ColorProvider(Terracotta), fontSize = 26.sp, fontWeight = FontWeight.Bold)
-                )
-                Spacer(GlanceModifier.width(6.dp))
-                Line(model.caption, colors.muted, 12)
+        AndroidRemoteViews(
+            RemoteViews(context.packageName, colors.snow),
+            GlanceModifier.fillMaxSize()
+        )
+        Column(GlanceModifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp)) {
+            Line(model.header, colors.muted, 12)
+            Spacer(GlanceModifier.height(2.dp))
+            Line(model.title, colors.ink, 18, FontWeight.Bold)
+            if (model.big.isNotEmpty()) {
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(
+                        model.big,
+                        style = TextStyle(color = ColorProvider(Terracotta), fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                    )
+                    Spacer(GlanceModifier.width(6.dp))
+                    Line(model.caption, colors.muted, 12)
+                }
             }
+            Spacer(GlanceModifier.defaultWeight())
+            Line(model.first, colors.ink, 13, FontWeight.Medium)
+            Line(model.second, colors.muted, 13)
         }
-        Line(model.first, colors.ink, 13)
-        Line(model.second, colors.muted, 13)
     }
 }
 
