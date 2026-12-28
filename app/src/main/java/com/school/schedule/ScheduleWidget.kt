@@ -7,6 +7,7 @@ import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -21,10 +22,14 @@ import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.appWidgetBackground
-import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
 import androidx.glance.appwidget.state.updateAppWidgetState
 import androidx.glance.background
+import androidx.glance.layout.width
+import androidx.glance.layout.Spacer
+import androidx.glance.layout.Row
+import androidx.glance.layout.Alignment
+import androidx.glance.ImageProvider
 import androidx.glance.currentState
 import androidx.glance.layout.Column
 import androidx.glance.layout.fillMaxSize
@@ -43,15 +48,27 @@ private val Terracotta = Color(0xFFC96442)
 private val Ink = Color(0xFF3D3929)
 private val Muted = Color(0xFF77705F)
 
+private class Palette(val ink: Color, val muted: Color, val background: Int)
+
+private fun palette(context: Context): Palette {
+    val night = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
+        Configuration.UI_MODE_NIGHT_YES
+    val theme = Storage.getSettings(context).theme
+    return if (theme == 1 || (theme == 0 && night))
+        Palette(Color(0xFFF0EEE6), Color(0xFFB7B2A5), R.drawable.widget_background_dark)
+    else Palette(Ink, Muted, R.drawable.widget_background)
+}
+
 /** Bumped on every tick so that a running Glance session recomposes. */
 private val TickKey = longPreferencesKey("tick")
 
 private data class WidgetModel(
     val header: String,
     val title: String,
-    val detail: String = "",
-    val extra: String = "",
-    val preview: String = ""
+    val big: String = "",
+    val caption: String = "",
+    val first: String = "",
+    val second: String = ""
 )
 
 private fun duration(minutes: Int): String = when {
@@ -76,42 +93,46 @@ private fun buildModel(context: Context, now: LocalDateTime): WidgetModel {
     val header = "${settings.className} • ${dayName(today)}"
 
     if (today !in settings.studyDays) {
-        return WidgetModel(header, "Сегодня выходной", "Отдыхай!", preview = preview(context, today, settings))
+        return WidgetModel(header, "Сегодня выходной", first = preview(context, today, settings))
     }
     val lessons = Storage.getDay(context, today)
     if (lessons.isEmpty()) {
-        return WidgetModel(header, "Нет расписания на сегодня", "Открой приложение и загрузи фото")
+        return WidgetModel(header, "Нет расписания", first = "Открой приложение и загрузи фото")
     }
 
-    // Whole minutes: at 12:00:30 a lesson ending at 12:40 has "40 мин" left.
     val time = now.hour * 60 + now.minute
     fun start(l: Lesson) = TimeUtil.toMinutes(l.startTime) ?: 0
     fun end(l: Lesson) = TimeUtil.toMinutes(l.endTime) ?: 0
 
     val current = lessons.firstOrNull { time >= start(it) && time < end(it) }
     val next = lessons.firstOrNull { start(it) > time }
+    val previous = lessons.lastOrNull { end(it) <= time }
 
     return when {
         current != null -> WidgetModel(
-            header,
-            "Сейчас: ${name(current)}",
-            "Осталось ${duration(end(current) - time)} (до ${current.endTime})",
-            next?.let { "Дальше: ${name(it)} в ${it.startTime}" } ?: "Последний урок"
+            "$header • сейчас ${current.number}-й",
+            name(current),
+            duration(end(current) - time),
+            "до конца (${current.endTime})",
+            if (next == null) "Это последний урок"
+            else "Перемена: ${duration(maxOf(0, start(next) - end(current)))}",
+            next?.let { "Дальше: ${name(it)} в ${it.startTime}" } ?: ""
         )
         next != null -> WidgetModel(
             header,
-            if (next == lessons.first()) "Скоро уроки" else "Перемена",
-            "${name(next)} в ${next.startTime}",
-            "Через ${duration(start(next) - time)}"
+            if (previous == null) "Скоро уроки"
+            else "Перемена ${duration(start(next) - end(previous))}",
+            duration(start(next) - time),
+            "до урока",
+            "Дальше: ${name(next)}",
+            "${next.startTime} – ${next.endTime}"
         )
-        else -> WidgetModel(header, "Уроки закончены", preview = preview(context, today, settings))
+        else -> WidgetModel(header, "Уроки закончены", first = preview(context, today, settings))
     }
 }
 
 class ScheduleWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        // Everything time- or data-dependent is read inside the composition:
-        // provideGlance is not re-run while a Glance session is still alive.
         provideContent { WidgetContent() }
     }
 }
@@ -120,21 +141,30 @@ class ScheduleWidget : GlanceAppWidget() {
 private fun WidgetContent() {
     currentState(TickKey) // subscribes this composable to ticks
     val model = buildModel(LocalContext.current, LocalDateTime.now())
+    val colors = palette(LocalContext.current)
 
     Column(
         modifier = GlanceModifier
             .fillMaxSize()
             .appWidgetBackground()
-            .background(ColorProvider(Cream))
-            .cornerRadius(16.dp)
-            .padding(12.dp)
+            .background(ImageProvider(colors.background))
+            .padding(horizontal = 14.dp, vertical = 10.dp)
             .clickable(actionStartActivity<MainActivity>())
     ) {
-        Line(model.header, Muted, 12, FontWeight.Medium)
-        Line(model.title, Terracotta, 16, FontWeight.Bold)
-        Line(model.detail, Ink, 14)
-        Line(model.extra, Muted, 13)
-        Line(model.preview, Ink, 13)
+        Line(model.header, colors.muted, 12)
+        Line(model.title, colors.ink, 16, FontWeight.Bold)
+        if (model.big.isNotEmpty()) {
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(
+                    model.big,
+                    style = TextStyle(color = ColorProvider(Terracotta), fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                )
+                Spacer(GlanceModifier.width(6.dp))
+                Line(model.caption, colors.muted, 12)
+            }
+        }
+        Line(model.first, colors.ink, 13)
+        Line(model.second, colors.muted, 13)
     }
 }
 
@@ -144,7 +174,7 @@ private fun Line(text: String, color: Color, size: Int, weight: FontWeight = Fon
     Text(
         text,
         style = TextStyle(color = ColorProvider(color), fontSize = size.sp, fontWeight = weight),
-        maxLines = 2
+        maxLines = 1
     )
 }
 

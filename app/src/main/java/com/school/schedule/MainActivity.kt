@@ -186,6 +186,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         WidgetScheduler.start(this)
+        themeMode = Storage.getSettings(this).theme
         setContent { ScheduleTheme { AppScreen(model) } }
     }
 }
@@ -406,6 +407,7 @@ private fun AppScreen(model: MainViewModel) {
             onDismiss = { showSettings = false },
             onSave = {
                 Storage.saveSettings(ctx, it)
+                themeMode = it.theme
                 showSettings = false
                 dataChanged()
             }
@@ -638,6 +640,7 @@ private fun LessonEditorDialog(
 private fun SettingsDialog(current: AppSettings, onDismiss: () -> Unit, onSave: (AppSettings) -> Unit) {
     var className by rememberSaveable { mutableStateOf(current.className) }
     var shift by rememberSaveable { mutableStateOf(current.shift) }
+    var theme by rememberSaveable { mutableStateOf(current.theme) }
     var days by rememberSaveable { mutableStateOf(ArrayList(current.studyDays)) }
     var maxStart by rememberSaveable { mutableStateOf(current.maxStart) }
     var maxEnd by rememberSaveable { mutableStateOf(current.maxEnd) }
@@ -666,12 +669,23 @@ private fun SettingsDialog(current: AppSettings, onDismiss: () -> Unit, onSave: 
                 onSave(
                     AppSettings(
                         className.trim(), shift, days.toSet(), start!!, end!!,
-                        minutes(length)!!, specialDays
+                        minutes(length)!!, specialDays, theme
                     )
                 )
             }
         }
     ) {
+        Muted("Тема приложения и виджета")
+        listOf("Системная", "Тёмная", "Светлая").forEachIndexed { index, label ->
+            Row(
+                Modifier.fillMaxWidth().clickable { theme = index },
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                RadioButton(selected = theme == index, onClick = { theme = index })
+                Text(label)
+            }
+        }
+        Spacer(Modifier.height(16.dp))
         LabeledField("Класс", className, { className = it }, Modifier.fillMaxWidth(), isError = className.isBlank())
         Spacer(Modifier.height(16.dp))
 

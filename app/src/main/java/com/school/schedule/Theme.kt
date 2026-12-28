@@ -11,6 +11,9 @@ import androidx.compose.material.darkColors
 import androidx.compose.material.lightColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
@@ -75,9 +78,13 @@ private val AppShapes = Shapes(
     large = RoundedCornerShape(22.dp)
 )
 
+/** 0 = system, 1 = dark, 2 = light. */
+var themeMode by mutableStateOf(0)
+
 @Composable
 fun ScheduleTheme(content: @Composable () -> Unit) {
-    val dark = isSystemInDarkTheme()
+    val system = isSystemInDarkTheme()
+    val dark = if (themeMode == 0) system else themeMode == 1
     val colors = if (dark) DarkPalette else LightPalette
     val view = LocalView.current
     if (!view.isInEditMode) {

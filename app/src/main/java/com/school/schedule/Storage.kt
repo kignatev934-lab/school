@@ -15,7 +15,8 @@ data class AppSettings(
     val maxStart: String = "12:00",
     val maxEnd: String = "16:10",
     val defaultLessonMinutes: Int = 40,
-    val specialDays: Map<Int, Int> = emptyMap()
+    val specialDays: Map<Int, Int> = emptyMap(),
+    val theme: Int = 0 // 0 = system, 1 = dark, 2 = light
 )
 
 object TimeUtil {
@@ -135,7 +136,8 @@ object Storage {
             maxStart = string("max_start")?.let { TimeUtil.normalize(it) } ?: def.maxStart,
             maxEnd = string("max_end")?.let { TimeUtil.normalize(it) } ?: def.maxEnd,
             defaultLessonMinutes = int("lesson_minutes")?.takeIf { it > 0 } ?: def.defaultLessonMinutes,
-            specialDays = special
+            specialDays = special,
+            theme = int("theme")?.takeIf { it in 0..2 } ?: 0
         )
     }
 
@@ -150,6 +152,7 @@ object Storage {
             .putString("max_end", TimeUtil.normalize(s.maxEnd) ?: s.maxEnd)
             .putInt("lesson_minutes", s.defaultLessonMinutes)
             .putString("special_days", obj.toString())
+            .putInt("theme", s.theme)
             .apply()
         refreshWidgets(context)
     }
