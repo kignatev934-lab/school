@@ -7,7 +7,16 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
 
-data class Lesson(val number: Int, val startTime: String /* HH:mm */, val endTime: String, val subject: String)
+data class Lesson(
+    val number: Int,
+    val startTime: String /* HH:mm */,
+    val endTime: String,
+    val subject: String,
+    val room: String = "", // set by hand, overrides the room from the photo
+    val date: String = "" // ISO date for which a room change is valid
+)
+
+data class Teacher(val subject: String, val initials: String, val name: String, val room: String)
 
 /** Days without school; both dates are inclusive, ISO yyyy-MM-dd. */
 data class Holiday(val from: String, val to: String, val name: String)
@@ -21,7 +30,13 @@ data class AppSettings(
     val defaultLessonMinutes: Int = 40,
     val specialDays: Map<Int, Int> = emptyMap(),
     val theme: Int = 0, // 0 = system, 1 = dark, 2 = light
-    val holidays: List<Holiday> = emptyList()
+    val holidays: List<Holiday> = emptyList(),
+    val teachers: List<Teacher> = emptyList()
+)
+
+class PastLesson(
+    val start: String, val end: String, val title: String,
+    val room: String, val teacher: String, val changed: Boolean
 )
 
 object TimeUtil {
@@ -67,7 +82,13 @@ object Storage {
             .sortedWith(compareBy<Lesson> { it.startTime }.thenBy { it.endTime })
             .mapIndexed { i, l -> l.copy(number = i + 1) }
 
-    fun getDay(context: Context, day: Int): List<Lesson> {
+    fun isPast(date: String): Boolean = date.isNotEmpty() && date < LocalDate.now().toString()
+
+    /** A room change made by hand is dropped once its date has passed. */
+    fun getDay(context: Context, day: Int): List<Lesson> =
+        storedDay(context, day).map { if (isPast(it.date)) it.copy(room = "") else it }
+
+    private fun storedDay(context: Context, day: Int): List<Lesson> {
         val arr = try {
             JSONArray(prefs(context).getString("day_$day", null) ?: "[]")
         } catch (_: Exception) {
@@ -81,7 +102,9 @@ object Storage {
                     o.optInt("number", i + 1),
                     o.optString("startTime"),
                     o.optString("endTime"),
-                    o.optString("subject")
+                    o.optString("subject"),
+                    o.optString("room"),
+                    o.optString("date")
                 )
             )
         }
@@ -89,24 +112,97 @@ object Storage {
     }
 
     fun saveDay(context: Context, day: Int, list: List<Lesson>) {
+        record(context) // keep past days as they were before this change
         val arr = JSONArray()
-        clean(list).forEach { l ->
+        // New or edited lessons apply to the coming date of this weekday; untouched ones keep theirs.
+        val old = getDay(context, day)
+        val today = LocalDate.now()
+        val coming = today.plusDays(((day - today.dayOfWeek.value + 7) % 7).toLong()).toString()
+        clean(list).map { l ->
+            val same = old.firstOrNull { it.startTime == l.startTime && it.subject == l.subject && it.room == l.room }
+            l.copy(date = same?.date ?: coming)
+        }.forEach { l ->
             arr.put(
                 JSONObject()
                     .put("number", l.number)
                     .put("startTime", l.startTime)
                     .put("endTime", l.endTime)
                     .put("subject", l.subject)
+                    .put("room", l.room)
+                    .put("date", l.date)
             )
         }
         prefs(context).edit().putString("day_$day", arr.toString()).apply()
+        record(context)
         refreshWidgets(context)
     }
 
     fun deleteDay(context: Context, day: Int) {
+        record(context)
         prefs(context).edit().remove("day_$day").apply()
+        record(context)
         refreshWidgets(context)
     }
+
+    /**
+     * Writes down what was taught on each date up to today. Past dates are written once,
+     * today is refreshed on every call.
+     */
+    @Synchronized
+    fun record(context: Context) {
+        val sp = prefs(context)
+        val settings = getSettings(context)
+        val today = LocalDate.now()
+        var date = try {
+            LocalDate.parse(sp.getString("recorded", null) ?: today.toString())
+        } catch (_: Exception) {
+            today
+        }
+        if (date.isBefore(today.minusDays(60))) date = today.minusDays(60)
+        val edit = sp.edit()
+        while (!date.isAfter(today)) {
+            val key = "hist_$date"
+            if (date == today || !sp.contains(key)) {
+                val day = date.dayOfWeek.value
+                val lessons = if (day in settings.studyDays && holidayOn(settings, date) == null) {
+                    storedDay(context, day)
+                } else emptyList()
+                if (lessons.isEmpty()) {
+                    if (date == today) edit.remove(key)
+                } else {
+                    val arr = JSONArray()
+                    for (l in lessons) {
+                        val info = Rooms.info(l, settings, date.toString())
+                        arr.put(
+                            JSONObject().put("start", l.startTime).put("end", l.endTime).put("title", info.title)
+                                .put("room", info.room).put("teacher", info.teacher).put("changed", info.changed)
+                        )
+                    }
+                    edit.putString(key, arr.toString())
+                }
+            }
+            date = date.plusDays(1)
+        }
+        edit.putString("recorded", today.toString()).apply()
+    }
+
+    /** Recorded days, newest first. */
+    fun history(context: Context): List<Pair<LocalDate, List<PastLesson>>> =
+        prefs(context).all.mapNotNull { (key, value) ->
+            if (!key.startsWith("hist_") || value !is String) return@mapNotNull null
+            try {
+                val arr = JSONArray(value)
+                LocalDate.parse(key.removePrefix("hist_")) to List(arr.length()) {
+                    val o = arr.getJSONObject(it)
+                    PastLesson(
+                        o.optString("start"), o.optString("end"), o.optString("title"),
+                        o.optString("room"), o.optString("teacher"), o.optBoolean("changed")
+                    )
+                }
+            } catch (_: Exception) {
+                null
+            }
+        }.sortedByDescending { it.first }
 
     fun getSettings(context: Context): AppSettings {
         val sp = prefs(context)
@@ -144,6 +240,16 @@ object Storage {
         } catch (_: Exception) {
         }
 
+        val teachers = mutableListOf<Teacher>()
+        try {
+            val arr = JSONArray(string("teachers") ?: "[]")
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                teachers.add(Teacher(o.optString("subject"), o.optString("initials"), o.optString("name"), o.optString("room")))
+            }
+        } catch (_: Exception) {
+        }
+
         return AppSettings(
             className = string("class_name") ?: def.className,
             shift = int("shift")?.takeIf { it in 1..2 } ?: def.shift,
@@ -153,7 +259,8 @@ object Storage {
             defaultLessonMinutes = int("lesson_minutes")?.takeIf { it > 0 } ?: def.defaultLessonMinutes,
             specialDays = special,
             theme = int("theme")?.takeIf { it in 0..2 } ?: 0,
-            holidays = holidays
+            holidays = holidays,
+            teachers = teachers
         )
     }
 
@@ -162,7 +269,12 @@ object Storage {
         s.specialDays.forEach { (k, v) -> obj.put(k.toString(), v) }
         val free = JSONArray()
         s.holidays.forEach { free.put(JSONObject().put("from", it.from).put("to", it.to).put("name", it.name)) }
+        val staff = JSONArray()
+        s.teachers.forEach {
+            staff.put(JSONObject().put("subject", it.subject).put("initials", it.initials).put("name", it.name).put("room", it.room))
+        }
         prefs(context).edit()
+            .putString("teachers", staff.toString())
             .putString("holidays", free.toString())
             .putString("study_days", s.studyDays.sorted().joinToString(","))
             .putString("class_name", s.className)

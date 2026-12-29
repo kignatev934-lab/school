@@ -73,7 +73,8 @@ private data class WidgetModel(
     val big: String = "",
     val caption: String = "",
     val first: String = "",
-    val second: String = ""
+    val second: String = "",
+    val teacher: String = ""
 )
 
 private fun duration(minutes: Int): String = when {
@@ -82,7 +83,14 @@ private fun duration(minutes: Int): String = when {
     else -> "${minutes / 60} ч ${minutes % 60} мин"
 }
 
-private fun name(l: Lesson): String = l.subject.ifBlank { "Урок" }
+private fun name(l: Lesson, s: AppSettings): String = Rooms.info(l, s).title
+
+/** "Англ, каб. 27", with a warning sign if the room is unusual. */
+private fun withRoom(l: Lesson, s: AppSettings): String {
+    val info = Rooms.info(l, s)
+    if (info.room.isEmpty()) return info.title
+    return "${info.title}, ${if (info.changed) "⚠ " else ""}каб. ${info.room}"
+}
 
 private fun preview(context: Context, today: LocalDate, settings: AppSettings): String {
     val date = Storage.nextStudyDate(settings, today) ?: return ""
@@ -91,7 +99,7 @@ private fun preview(context: Context, today: LocalDate, settings: AppSettings): 
     else "${dayName(day)} %02d.%02d".format(date.dayOfMonth, date.monthValue)
     val first = Storage.getDay(context, day).firstOrNull()
         ?: return "$label: расписание не загружено"
-    return "$label с ${first.startTime}: ${name(first)}"
+    return "$label с ${first.startTime}: ${name(first, settings)}"
 }
 
 private fun buildModel(context: Context, now: LocalDateTime): WidgetModel {
@@ -123,12 +131,14 @@ private fun buildModel(context: Context, now: LocalDateTime): WidgetModel {
     return when {
         current != null -> WidgetModel(
             "$header • сейчас ${current.number}-й",
-            name(current),
+            withRoom(current, settings),
             duration(end(current) - time),
             "до конца (${current.endTime})",
-            if (next == null) "Это последний урок"
+            if (Rooms.info(current, settings).changed) "⚠ Другой кабинет!"
+            else if (next == null) "Это последний урок"
             else "Перемена: ${duration(maxOf(0, start(next) - end(current)))}",
-            next?.let { "Дальше: ${name(it)} в ${it.startTime}" } ?: ""
+            next?.let { "${it.startTime} ${withRoom(it, settings)}" } ?: "",
+            Rooms.info(current, settings).teacher
         )
         next != null -> WidgetModel(
             header,
@@ -136,8 +146,9 @@ private fun buildModel(context: Context, now: LocalDateTime): WidgetModel {
             else "Перемена ${duration(start(next) - end(previous))}",
             duration(start(next) - time),
             "до урока",
-            "Дальше: ${name(next)}",
-            "${next.startTime} – ${next.endTime}"
+            "Дальше: ${withRoom(next, settings)}",
+            "${next.startTime} – ${next.endTime}",
+            Rooms.info(next, settings).teacher
         )
         else -> WidgetModel(header, "Уроки закончены", first = preview(context, date, settings))
     }
@@ -171,6 +182,7 @@ private fun WidgetContent() {
             Line(model.header, colors.muted, 12)
             Spacer(GlanceModifier.height(2.dp))
             Line(model.title, colors.ink, 18, FontWeight.Bold)
+            Line(model.teacher, colors.muted, 12)
             if (model.big.isNotEmpty()) {
                 Row(verticalAlignment = Alignment.Bottom) {
                     Text(
@@ -224,6 +236,7 @@ class WidgetTickReceiver : BroadcastReceiver() {
         val pending = goAsync()
         CoroutineScope(Dispatchers.Default).launch {
             try {
+                Storage.record(app)
                 val widget = ScheduleWidget()
                 GlanceAppWidgetManager(app).getGlanceIds(ScheduleWidget::class.java).forEach { id ->
                     updateAppWidgetState(app, id) { it[TickKey] = System.currentTimeMillis() }

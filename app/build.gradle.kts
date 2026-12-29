@@ -9,8 +9,17 @@ android {
         applicationId = "com.school.schedule"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
+        versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
         versionName = "1.0"
+    }
+    // A fixed key lets a new build install over the previous one.
+    signingConfigs {
+        getByName("debug") {
+            storeFile = file("app.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
     }
     buildTypes { release { isMinifyEnabled = false } }
     compileOptions {
