@@ -185,10 +185,6 @@ fun SettingsScreen(current: AppSettings, onSave: (AppSettings) -> Unit) {
                     Text("$option", Modifier.padding(end = 24.dp))
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                LabeledField("Учёба с", maxStart, { maxStart = it }, Modifier.weight(1f), isError = start == null)
-                LabeledField("до", maxEnd, { maxEnd = it }, Modifier.weight(1f), isError = end == null)
-            }
             LabeledField("Длина урока, мин", length, { length = it }, Modifier.fillMaxWidth(), isError = minutes(length) == null)
         }
         Panel {

@@ -60,7 +60,7 @@ import java.io.File
 import java.time.LocalDate
 import java.time.LocalTime
 
-private const val MAX_IMAGE_SIDE = 3000
+private const val MAX_IMAGE_SIDE = 4000
 private const val DEFAULT_SUBJECT = "Урок"
 
 class OcrOutcome(val day: Int, val lessons: List<Lesson>, val error: String?)
