@@ -96,7 +96,7 @@ private fun preview(context: Context, today: LocalDate, settings: AppSettings): 
     val date = Storage.nextStudyDate(settings, today) ?: return ""
     val day = date.dayOfWeek.value
     val label = if (date == today.plusDays(1)) "Завтра"
-    else "${dayName(day)} %02d.%02d".format(date.dayOfMonth, date.monthValue)
+    else "${dayName(day)}, ${longDate(date)}"
     val first = Storage.getDay(context, day).firstOrNull()
         ?: return "$label: расписание не загружено"
     return "$label с ${first.startTime}: ${name(first, settings)}"
@@ -110,7 +110,7 @@ private fun buildModel(context: Context, now: LocalDateTime): WidgetModel {
     val date = now.toLocalDate()
     val holiday = Storage.holidayOn(settings, date)
     if (holiday != null) {
-        return WidgetModel(header, holiday.name.ifBlank { "Каникулы" }, first = preview(context, date, settings))
+        return WidgetModel(header, if (holiday.from == holiday.to) "Сегодня праздник" else "Сегодня каникулы", first = preview(context, date, settings))
     }
     if (today !in settings.studyDays) {
         return WidgetModel(header, "Сегодня выходной", first = preview(context, date, settings))

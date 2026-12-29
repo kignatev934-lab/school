@@ -168,6 +168,10 @@ fun SettingsScreen(current: AppSettings, onSave: (AppSettings) -> Unit) {
 
     Page("Настройки") {
         Panel {
+            Muted("Значок приложения (меняется сразу)")
+            IconPicker()
+        }
+        Panel {
             Muted("Тема приложения и виджета")
             listOf("Системная", "Тёмная", "Светлая").forEachIndexed { index, label ->
                 Row(Modifier.fillMaxWidth().clickable { theme = index }, verticalAlignment = Alignment.CenterVertically) {

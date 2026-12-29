@@ -192,6 +192,14 @@ private fun toRows(lessons: List<Lesson>): ArrayList<String> =
 /** "2026-12-31" -> "31.12.2026" */
 internal fun shortDate(iso: String): String = iso.split("-").reversed().joinToString(".")
 
+private val MONTHS = listOf(
+    "января", "февраля", "марта", "апреля", "мая", "июня",
+    "июля", "августа", "сентября", "октября", "ноября", "декабря"
+)
+
+/** "12 января" */
+internal fun longDate(date: LocalDate): String = "${date.dayOfMonth} ${MONTHS[date.monthValue - 1]}"
+
 private fun nowMinutes(): Int = LocalTime.now().let { it.hour * 60 + it.minute }
 
 class MainActivity : ComponentActivity() {
@@ -335,13 +343,17 @@ private fun AppScreen(model: MainViewModel) {
             val todayLessons = remember(refreshKey, today) { Storage.getDay(ctx, today) }
             val studyToday = today in settings.studyDays && holiday == null
             DayCard(
-                title = "Сегодня",
-                subtitle = fullDayName(today),
+                title = when {
+                    holiday != null -> if (holiday.from == holiday.to) "Сегодня праздник" else "Сегодня каникулы"
+                    !studyToday -> "Сегодня выходной"
+                    else -> "Сегодня"
+                },
+                subtitle = "${fullDayName(today)}, ${longDate(date)}",
                 lessons = todayLessons,
                 settings = settings,
                 dayOff = !studyToday,
                 dayOffText = holiday?.let { "${it.name.ifBlank { "Каникулы" }} — в школу не надо." }
-                    ?: "Выходной — можно отдохнуть.",
+                    ?: "Можно отдохнуть.",
                 now = minute,
                 onUpload = { sourceDay = today },
                 onLongClick = { menuDay = today }
@@ -349,16 +361,21 @@ private fun AppScreen(model: MainViewModel) {
 
             if (nextDay != null) {
                 val nextLessons = remember(refreshKey, nextDay) { Storage.getDay(ctx, nextDay) }
+                val tomorrow = nextDate == date.plusDays(1)
                 DayCard(
-                    title = "Завтра",
-                    subtitle = if (nextDate == date.plusDays(1)) fullDayName(nextDay)
-                    else "следующий учебный день: ${fullDayName(nextDay)}, ${shortDate(nextDate.toString())}",
+                    title = if (tomorrow) "Завтра" else fullDayName(nextDay).replaceFirstChar { it.uppercase() },
+                    subtitle = nextDate?.let {
+                        if (tomorrow) "${fullDayName(nextDay)}, ${longDate(it)}" else longDate(it)
+                    }.orEmpty(),
                     lessons = nextLessons,
                     settings = settings,
                     dayOff = false,
                     onUpload = { sourceDay = nextDay },
                     onLongClick = { menuDay = nextDay }
                 )
+                if (holiday != null && nextLessons.isNotEmpty()) {
+                    Muted("Это расписание сохранено до каникул. Перед школой проверьте новое.")
+                }
             } else {
                 Muted("Не выбраны учебные дни. Отметьте их в настройках.")
             }
